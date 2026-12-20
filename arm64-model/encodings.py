@@ -33,7 +33,7 @@ import sys
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-SPEC = pathlib.Path(os.environ.get("ARM_SPEC", HERE / "../../build/arm-spec/aarchmrs"))
+SPEC = pathlib.Path(os.environ.get("ARM_SPEC", HERE / "../../../build/arm-spec/aarchmrs"))
 PAIRS = HERE / "encodings.txt"
 NAMES = HERE / "lean/.lake/build/bin/arm64-names"
 REGISTERS = {"Rd", "Rn", "Rm", "Ra", "Rs", "Rt", "Rt2"}

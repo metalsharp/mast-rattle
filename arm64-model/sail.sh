@@ -9,7 +9,7 @@
 # isn't part of this repository. $SAIL_ARM is where it is. GMP has to be installed ($GMP, by default Homebrew's).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-sail_arm=${SAIL_ARM:-$here/../../build/sail-arm/src}
+sail_arm=${SAIL_ARM:-$here/../../../build/sail-arm/src}
 gmp=${GMP:-/opt/homebrew}
 out=$here/lean/.lake/build/sail
 snapshot=$sail_arm/arm-v9.4-a/snapshots/c/armv9.c.gz
