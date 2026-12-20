@@ -25,9 +25,11 @@ a float, and the result follows `>`. A floating-point number is its bits in Ratt
   the process with `brk #0xB0F`, and a panic with `brk #0xDEA`.
 - Any thread may call, on any stack, also one that Rattle didn't make.
 - Not there: thread locals, the routines that get memory from the system, and proofs.
-- It has some float operations that the small x86-64 backend lacks: casts to and from integers, square root, negation,
-  absolute value and `mul_add`. What else that backend refuses, this one does too. The build names each function that
+- It has some float operations that the small x86-64 backend lacks: casts to and from integers and between `f32` and
+  `f64`, which convert the value, square root, negation, absolute value and `mul_add`. What else that backend refuses, this one does too. The build names each function that
   isn't compiled, and fails if an exported one is among them. A call to another stops the process.
+- Several crates build into one object, each line of the crates file naming those it uses after its root. The
+  assembler finds only the last crate's functions, so a test of a crate is a second root of the same crate.
 - The code is far from fast: each value goes through memory. Rattle's optimizing backend is x86-64 only.
 
 ## The model
