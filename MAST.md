@@ -15,15 +15,16 @@ licence, Apache-2.0. The branch is `mast`.
 
 It replaces the last steps of Rattle's small x86-64 backend, `rattle/bootstrap/backend`, and uses the rest of it as
 it is: items, layouts, frames and statements. It prints assembly, which clang makes an object of. `TARGET=arm64-macos`
-with a list of exports, `symbol path` on each line of the file `$EXPORTS`, gives each a function with C's calling
-convention, for arguments and results that fit general registers.
+with a list of exports, `symbol path [signature]` on each line of the file `$EXPORTS`, gives each a function with C's
+calling convention. `$IMPORTS` has the same for functions of the crate whose bodies C or assembly has: a call to one
+goes to the symbol. In a signature each argument is a letter, `i` for a general register, `d` for a double and `s` for
+a float, and the result follows `>`. A floating-point number is its bits in Rattle. Without one it is `iiiiii>i`.
 
 - Code is position-independent, reads no table of the process, and calls no runtime. It never touches x18.
 - The entry of each exported function sets the lowest address its stack may reach, 128 KB below. Deeper code stops
   the process with `brk #0xB0F`, and a panic with `brk #0xDEA`.
 - Any thread may call, on any stack, also one that Rattle didn't make.
-- Not there: thread locals, the routines that get memory from the system, arguments in floating-point registers, and
-  proofs.
+- Not there: thread locals, the routines that get memory from the system, and proofs.
 - It has some float operations that the small x86-64 backend lacks: casts to and from integers, square root, negation,
   absolute value and `mul_add`. What else that backend refuses, this one does too. The build names each function that
   isn't compiled, and fails if an exported one is among them. A call to another stops the process.

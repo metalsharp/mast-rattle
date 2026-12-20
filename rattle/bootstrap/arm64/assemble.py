@@ -2,10 +2,15 @@
 # Copyright 2026 MetalSharp
 # SPDX-License-Identifier: Apache-2.0
 
-"""assemble.py EXPORTS OUTPUT: compiles a program's MIR to a Mach-O object file for arm64.
+"""assemble.py EXPORTS IMPORTS OUTPUT: compiles a program's MIR to a Mach-O object file for arm64.
 
-It runs in stage0.sh's WORK folder, which has the module Whole. Each line of EXPORTS has a C symbol and
-a function's path. The object has only what these need. Nothing here is proved.
+It runs in stage0.sh's WORK folder, which has the module Whole. Each line of EXPORTS has a C symbol, the path
+of a function of the last crate, and its C signature. The object has only what these need. A line of IMPORTS
+has the same, for a function that C has: the body that Rattle gives it is never used. Nothing here is proved.
+
+A signature has a letter for each argument, then `>` and one for the result: `i` for what goes in a general
+register, `d` for a double and `s` for a float. Rattle has a float's bits in either case. Without a signature
+all are general. An argument that C passes on the stack must have 8 bytes.
 """
 
 import os
@@ -70,10 +75,10 @@ def needs(lines):
             yield line.split(" ", 2)[2]
 
 
-def collect(roots):
-    """Every item that the roots need, with its lines."""
+def collect(roots, foreign):
+    """Every item that the roots need, with its lines, but for those that C has."""
     items, waiting, batch = {}, list(dict.fromkeys(roots)), 0
-    seen = set(waiting)
+    seen = set(waiting) | foreign
     while waiting:
         cuts = [waiting[i:i + BATCH] for i in range(0, len(waiting), BATCH)]
         print(f"arm64: {len(items)} items, {len(waiting)} more", file=sys.stderr)
@@ -131,37 +136,107 @@ def data_text(body):
             yield f".quad {symbol(item)} + {addend}"
 
 
-# The registers of C's convention are those of Rattle's, but for the result and the stack's limit.
-ENTRY = """.globl _{name}
-.p2align 2
-_{name}:
-stp x29, x30, [sp, #-32]!
-mov x29, sp
-str x23, [sp, #16]
-sub x23, sp, #{pages}, lsl #12
-bl {target}
-mov x0, x8
-ldr x23, [sp, #16]
-ldp x29, x30, [sp], #32
-ret
-"""
+# Rattle passes six words in x0 to x5 and the rest on the stack, has its result in x8, and the stack's limit in
+# x23. C passes eight in x0 to x7, and floats in registers of their own.
+FLOATS = {"d": ("x", "d"), "s": ("w", "s")}
+
+
+def places(arguments):
+    """For each argument: its kind, and which one it is in C's registers of that kind, or on the stack."""
+    general = floating = stacked = 0
+    for kind in arguments:
+        if kind == "i" and general < 8:
+            yield kind, general
+            general += 1
+        elif kind != "i" and floating < 8:
+            yield kind, floating
+            floating += 1
+        else:
+            yield "stack", stacked
+            stacked += 1
+
+
+def entry(name, target, signature):
+    """What C calls. Going down, no move overwrites what a later one reads."""
+    arguments, _, result = (signature or "iiiiii>i").partition(">")
+    room = (max(len(arguments) - 6, 0) * 8 + 15) // 16 * 16
+    yield f".globl _{name}\n.p2align 2\n_{name}:"
+    yield f"sub sp, sp, #{room + 32}\nstp x29, x30, [sp, #{room}]\nstr x23, [sp, #{room + 16}]\nadd x29, sp, #{room}"
+    for index, (kind, at) in reversed(list(enumerate(places(arguments)))):
+        to = index if index < 6 else 9
+        if kind == "stack":
+            yield f"ldr x{to}, [x29, #{32 + 8 * at}]"
+        elif kind == "i":
+            if to != at:
+                yield f"mov x{to}, x{at}"
+        else:
+            yield "fmov {0}{2}, {1}{3}".format(*FLOATS[kind], to, at)
+        if index >= 6:
+            yield f"str x9, [sp, #{8 * (index - 6)}]"
+    yield f"sub x23, sp, #{STACK_PAGES}, lsl #12\nbl {target}"
+    yield "fmov {1}0, {0}8".format(*FLOATS[result]) if result in FLOATS else "mov x0, x8"
+    yield f"ldr x23, [sp, #{room + 16}]\nldp x29, x30, [sp, #{room}]\nadd sp, sp, #{room + 32}\nret"
+
+
+def leaving(target, name, signature):
+    """What Rattle calls for a function of C's. Going up, no move overwrites what a later one reads."""
+    arguments, _, result = (signature or "iiiiii>i").partition(">")
+    placed = list(places(arguments))
+    room = (sum(kind == "stack" for kind, _ in placed) * 8 + 15) // 16 * 16
+    yield f".p2align 2\n{target}:\nstp x29, x30, [sp, #-16]!\nmov x29, sp"
+    if room:
+        yield f"sub sp, sp, #{room}"
+    for index, (kind, at) in enumerate(placed):
+        source = index if index < 6 else 9
+        if index >= 6:
+            yield f"ldr x9, [x29, #{16 + 8 * (index - 6)}]"
+        if kind == "stack":
+            yield f"str x{source}, [sp, #{8 * at}]"
+        elif kind == "i":
+            if source != at:
+                yield f"mov x{at}, x{source}"
+        else:
+            yield "fmov {1}{3}, {0}{2}".format(*FLOATS[kind], source, at)
+    yield f"bl _{name}"
+    yield "fmov {0}8, {1}0".format(*FLOATS[result]) if result in FLOATS else "mov x8, x0"
+    yield "mov sp, x29\nldp x29, x30, [sp], #16\nret"
+
+
+def functions():
+    """The last crate's functions, by path."""
+    found = {}
+    text = re.sub(r"\s+", " ", pathlib.Path("Functions").read_text())
+    for id, path in re.findall(r"\((\d+), ((?:\(?\d+ ∷ )+)", text):
+        found.setdefault("".join(chr(int(code)) for code in re.findall(r"\d+", path)), []).append(id)
+    return found
+
+
+def listed(file, known):
+    """Each symbol of a list, with its function's item and signature."""
+    for line in pathlib.Path(file).read_text().splitlines():
+        if line.strip():
+            name, path, *signature = line.split()
+            ids = known.get(path, [])
+            if len(ids) != 1:
+                sys.exit(f"error: {len(ids)} functions are named {path}")
+            yield name, f"function_item (callee {ids[0]} C.no_args)", "".join(signature)
 
 
 def main():
-    exports, output = sys.argv[1], sys.argv[2]
-    entries = {}
-    for line in pathlib.Path(exports).read_text().splitlines():
-        if line.strip():
-            name, path = line.split()
-            ids = re.findall(r"\b\d+\b", pathlib.Path(f"Export_{name}").read_text())
-            if len(ids) != 1:
-                sys.exit(f"error: {len(ids)} functions are named {path}")
-            entries[name] = f"function_item (callee {ids[0]} C.no_args)"
-    items = collect(entries.values())
+    output = sys.argv[3]
+    known = functions()
+    exports, imports = list(listed(sys.argv[1], known)), list(listed(sys.argv[2], known))
+    entries = {name: target for name, target, _ in exports}
+    foreign = {target: (name, signature) for name, target, signature in imports}
+    items = collect(entries.values(), set(foreign))
 
     text = [".build_version macos, 27, 0", ".text"]
-    for name, target in entries.items():
-        text.append(ENTRY.format(name=name, target=symbol(target), pages=STACK_PAGES))
+    for name, target, signature in exports:
+        text += entry(name, symbol(target), signature)
+    used = {other for _, _, body in items.values() for other in needs(body)}
+    for target, (name, signature) in foreign.items():
+        if target in used:
+            text += leaving(symbol(target), name, signature)
     for name, code in TRAPS.items():
         text += [".p2align 2", f"{symbol(name)}:", f"brk #{code:#x}"]
     missing = []

@@ -195,10 +195,10 @@ echo "program_of $limits BuiltIn Definers $(cat Main) (λ id. $(search 0 $((${#c
   awk '{ print NR * 7919 % 10007, $NF }' | sort -n | cut -d' ' -f2 > statics
 
 if [ "${TARGET:-}" = arm64-macos ]; then
-  while read -r symbol path || [ "$symbol" ]; do
-    echo "functions_named Every ($(texts "$path"))" | evaluate "Export_$symbol" 'List ℕ' Every
-  done < "${EXPORTS:?}"
-  exec python3 -I "$here/../../bootstrap/arm64/assemble.py" "$EXPORTS" "$output"
+  last=${crates[${#crates[@]}-1]}
+  first=$(head -c 200 "$last" | sed -En '1s/^[^=]*= \[\]; count = ([0-9]+).*/\1/p')
+  echo "functions_from Every $first" | evaluate Functions 'List (ℕ × List ℕ)' Every
+  exec python3 -I "$here/../../bootstrap/arm64/assemble.py" "${EXPORTS:?}" "${IMPORTS:-/dev/null}" "$output"
 fi
 
 "$here/../../bootstrap/assemble.sh" made

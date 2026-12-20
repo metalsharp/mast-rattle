@@ -14,5 +14,5 @@ use RattleReference.Types as T
 from RattleStage0 use finish_crate, import_crate
 from RattleStage0 use
     Named, Parsed, Part, Translated, batch_ends, built_in_traits, definers, files_of, items_of,
-    joined, main_id, name_crate, parse_pieces, functions_named, paths_of, program_of, read_part, then_named,
+    joined, main_id, name_crate, parse_pieces, functions_from, paths_of, program_of, read_part, then_named,
     translate_batch

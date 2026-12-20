@@ -312,12 +312,11 @@ first_found test (first ∷ rest) = elim (test first) [
   | none ↦ first_found test rest
 ]
 
--- Added by MetalSharp, 2026, for `bootstrap/arm64`: the functions with these paths.
-abbrev pub functions_named : Items → List Text → List Id
-functions_named items names =
-    let is_wanted = λ (it : Item).
-      is_function it && is_some (find (same_text (path_of items 16 it.id)) names) in
-    map (λ (it : Item). it.id) (filter is_wanted (listed items))
+-- Added by MetalSharp, 2026, for `bootstrap/arm64`: the functions from an id on, with their paths.
+abbrev pub functions_from : Items → Id → List (Id × Text)
+functions_from items first =
+    let is_wanted = λ (it : Item). is_function it && not (it.id < first) in
+    map (λ (it : Item). (it.id, path_of items 16 it.id)) (filter is_wanted (listed items))
 
 -- The trait that `is_same` compares, and those that the built-in impls are of.
 abbrev pub built_in_traits : Items → List (Text × Id)
