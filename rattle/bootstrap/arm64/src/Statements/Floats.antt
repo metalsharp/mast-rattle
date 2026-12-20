@@ -139,9 +139,10 @@ mod _ (context : Context) (plan : Plan) where
     some (first ++ second ++ third ++ fused p 0 0 1 2 ++ emit (FromXmm p Rax Xmm0) ++ keep_result result)
   float_code (rounding_cast _ from to a) result = rounded_code from to a result
   -- These two are for a number that the new type has, so nothing is rounded but a fraction.
-  float_code (cast from to a) result = elim (integer_code from to a result) [
-    | some (_ , code) ↦ some code
-    | none ↦ rounded_code from to a result
+  -- `as_integer` takes the bits of a float for an integer, so a new type that is a float comes first.
+  float_code (cast from to a) result = elim (concrete context to >>= precision_of) [
+    | some _ ↦ rounded_code from to a result
+    | none ↦ bind (integer_code from to a result) λ (_ , code). some code
   ]
   float_code (truncating_cast from to a) result = bind (integer_code from to a result) λ (_ , code). some code
   float_code (saturating_cast from to a) result =
