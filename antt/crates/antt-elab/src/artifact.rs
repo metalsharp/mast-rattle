@@ -452,6 +452,45 @@ fn build_stamp() -> &'static (String, Option<String>) {
 /// a note inside the file ([`build_id_of`]). Read from the file the process was started from:
 /// `/proc/self/exe` opens that file even after a rebuild has put another at its path. `Err`: why
 /// there is none to read, and what to do about it.
+///
+/// Added by MetalSharp, 2026: on macOS it is the UUID that the linker wrote, of the file at the path that the process was
+/// started from.
+#[cfg(target_os = "macos")]
+fn linker_build_id() -> Result<String, String> {
+    let path = std::env::current_exe()
+        .map_err(|e| format!("it cannot find its own executable to read the UUID: {e}"))?;
+    (std::fs::File::open(path).ok())
+        .and_then(|mut exe| uuid_of(&mut exe))
+        .ok_or_else(|| "its executable has no UUID that antt can read, which is the one that ld writes into a 64-bit Mach-O file".to_string())
+}
+
+/// The contents of a 64-bit Mach-O file's `LC_UUID`, in hex.
+#[cfg(target_os = "macos")]
+fn uuid_of(file: &mut impl std::io::Read) -> Option<String> {
+    const LC_UUID: u32 = 0x1b;
+    let u32_at =
+        |b: &[u8], at: usize| Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?));
+    let mut head = [0u8; 32];
+    file.read_exact(&mut head).ok()?;
+    let size = u32_at(&head, 20)? as usize;
+    if u32_at(&head, 0)? != 0xfeed_facf || size > 1 << 20 {
+        return None;
+    }
+    let mut commands = vec![0u8; size];
+    file.read_exact(&mut commands).ok()?;
+    let mut at = 0;
+    for _ in 0..u32_at(&head, 16)? {
+        let (kind, len) = (u32_at(&commands, at)?, u32_at(&commands, at + 4)? as usize);
+        if kind == LC_UUID {
+            let id = commands.get(at + 8..at + 24)?;
+            return Some(id.iter().map(|b| format!("{b:02x}")).collect());
+        }
+        at = at.checked_add(len.max(8))?;
+    }
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
 fn linker_build_id() -> Result<String, String> {
     let mut exe = std::fs::File::open("/proc/self/exe").map_err(|e| {
         format!("it cannot open its own executable to read the build id (/proc/self/exe: {e}). antt finds its executable through /proc, as on Linux: on a system without it there is no cache")
@@ -465,6 +504,7 @@ fn linker_build_id() -> Result<String, String> {
 /// linked without a build id, and for one whose headers do not hold together. It is the note
 /// named `GNU` of type 3 in a `PT_NOTE` segment. Three reads where the first such segment holds it:
 /// the file header, the table of program headers, the segment.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn build_id_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<String> {
     use std::io::SeekFrom;
     let u16_at =
@@ -519,6 +559,7 @@ fn build_id_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<String
 
 /// The build id among `notes`. Each note has the lengths of its name and its contents and its type, four bytes each,
 /// then the name and the contents, each followed by padding up to an offset that is a multiple of `to`.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn build_id_among(notes: &[u8], to: usize) -> Option<String> {
     const NT_GNU_BUILD_ID: usize = 3;
     let u32_at =

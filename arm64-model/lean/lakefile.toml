@@ -1,0 +1,21 @@
+# Copyright 2026 MetalSharp
+# SPDX-License-Identifier: Apache-2.0
+name = "arm64"
+defaultTargets = ["Arm64", "arm64-check", "arm64-litmus"]
+leanOptions = { autoImplicit = false }
+
+[[lean_lib]]
+name = "Arm64"
+roots = ["Arm64"]
+
+[[lean_exe]]
+name = "arm64-check"
+root = "Check"
+
+[[lean_exe]]
+name = "arm64-litmus"
+root = "Litmus"
+
+[[lean_exe]]
+name = "arm64-names"
+root = "Names"

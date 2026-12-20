@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
@@ -27,14 +27,15 @@ mkdir -p "${WORK:=$(mktemp -d)}/src" && cd "$WORK"
 
 sed "s|: \"\\([.m]\\)|: \"$here/../\\1|; s|\"RattleReference\"|\"Build\"|
   s|\"mounts\": {|& \"RattleReference\": \"$here/..\", \"RattleStage0\": \"$here\",\
- \"RattleMini\": \"$here/../../bootstrap/backend\", \"RattleMiniProof\": \"$here/../../bootstrap/proof\",\
+ \"RattleMini\": \"$here/../../bootstrap/backend\", \"RattleArm64\": \"$here/../../bootstrap/arm64\", \"RattleMiniProof\": \"$here/../../bootstrap/proof\",\
  $(for it in link linux object; do printf '"Rattle.%s": "%s",' $it "$here/../../build/mounts/$it"; done)|" "$here/../antt-project.json" > antt-project.json
 touch src/Lib.antt
 export imports=$here/imports
 source "$here/../../bootstrap/modules.sh"
 
+# MetalSharp, 2026: with TARGET=arm64-macos, `bootstrap/arm64` writes an object file, which nothing proves.
 # The backend's proof comes first, so that a broken one doesn't wait for the front end.
-"$ANTT" check --step-limit 400000000000 --memory-limit 256GiB "$here/../../bootstrap/proof/src/Theorem.antt" > proof.log 2>&1 ||
+[ "${TARGET:-}" = arm64-macos ] || "$ANTT" check --step-limit 400000000000 --memory-limit 256GiB "$here/../../bootstrap/proof/src/Theorem.antt" > proof.log 2>&1 ||
   { cat proof.log >&2; exit 1; }
 
 # Writes "104 ∷ 105 ∷" as 'text "hi" ++', which antt checks and loads several times faster.
@@ -192,6 +193,13 @@ echo "program_of $limits BuiltIn Definers $(cat Main) (λ id. $(search 0 $((${#c
 # The program has every static, even one that only uncompiled code names. The backend wants their ids out of order.
 { grep -oh 'of_static record {id = [0-9]*' src/Mir*.antt || [ $? = 1 ]; } |
   awk '{ print NR * 7919 % 10007, $NF }' | sort -n | cut -d' ' -f2 > statics
+
+if [ "${TARGET:-}" = arm64-macos ]; then
+  while read -r symbol path || [ "$symbol" ]; do
+    echo "functions_named Every ($(texts "$path"))" | evaluate "Export_$symbol" 'List ℕ' Every
+  done < "${EXPORTS:?}"
+  exec python3 -I "$here/../../bootstrap/arm64/assemble.py" "$EXPORTS" "$output"
+fi
 
 "$here/../../bootstrap/assemble.sh" made
 

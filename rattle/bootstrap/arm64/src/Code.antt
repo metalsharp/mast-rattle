@@ -1,0 +1,482 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Modified by MetalSharp, 2026: the instructions are encoded for arm64.
+
+-- Machine code, as a tree of pieces. Each node has its size, which `is_valid` checks.
+--
+-- The backend above this still names registers and instructions as the x86-64 one does. Each is a short
+-- sequence of arm64 instructions here, and `invalid` if the backend never makes it.
+
+from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.assembler.specs.Instructions use
+    Above, AboveOrEqual, Adc, Add, Address, Alu, AluOp, And, Below, BelowOrEqual, Bits, Bits16,
+    Bits32, Bits64, Bits8, CallIndirect, Cmp, Condition, Div, Double, Equal, Float, FloatOp,
+    FloatToFloat, FromXmm, Greater, GreaterOrEqual, Imm, Imul, Instruction, JumpIndirect, Lea, Less,
+    LessOrEqual, Load, Locked, LockedOp, Lzcnt, Mem, Mov, MovAbs, Mul, NoParity, NotEqual, Or,
+    Parity, Popcnt, Precision, R10, R11, R12, R13, R14, R15, R8, R9, Rax, Rbp, Rbx, Rcx, Rdi, Rdx,
+    Reg, Register, Ret, Rsi, Rsp, Sar, Sbb, Set, Shift, ShiftImm, ShiftOp, Shl, Shr, SignExtend,
+    Single, Source, Store, Sub, ToXmm, Tzcnt, Ucomis, Ud2, Width, Xmm, Xmm0, Xmm1, Xmm2, Xmm3, Xmm4,
+    Xmm5, Xmm6, Xmm7, Xor, ZeroExtend
+from Rattle.object.specs.Code use little_endian
+from RattleMini.Item use Item
+from RattleIntegers.Integer use negative, negsuc, pos, ℤ
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], ◌++◌ as append, ◌∷◌
+
+mutual
+  pub data Code : Type 0 where
+    of_size : (size : ℕ) → Parts → Code
+
+  pub data Parts : Type 0 where
+    bytes_in : ℕ → Parts  -- the number's low bytes, lowest first
+    both : (first second : Code) → Parts
+    need : Item → Parts  -- no bytes, but the executable needs this item
+    failure : Parts
+
+abbrev pub piece : (size number : ℕ) → Code
+piece size n = of_size size (bytes_in n)
+
+abbrev pub mention : Item → Code
+mention item = of_size 0 (need item)
+
+-- What can't be compiled.
+abbrev pub invalid : Code
+invalid = of_size 0 failure
+
+abbrev pub size_of : Code → ℕ
+size_of (of_size size _) = size
+
+unfoldable pub is_valid : Code → Bool
+is_valid (of_size _ (bytes_in _)) = true
+is_valid (of_size size (both first second)) = elim (eqb size (size_of first + size_of second)) [
+  | true ↦ elim (is_valid first) [ true ↦ is_valid second | false ↦ false ]
+  | false ↦ false
+]
+is_valid (of_size size (need _)) = eqb size 0
+is_valid (of_size _ failure) = false
+
+unfoldable pub bytes_before : Code → (rest : List ℕ) → List ℕ
+bytes_before (of_size size (bytes_in n)) rest = append (little_endian size n) rest
+bytes_before (of_size _ (both first second)) rest = bytes_before first (bytes_before second rest)
+bytes_before _ rest = rest
+
+abbrev pub bytes_of : Code → List ℕ
+bytes_of code = bytes_before code []
+
+unfoldable pub mentions_before : Code → (rest : List Item) → List Item
+mentions_before (of_size _ (both first second)) rest =
+    mentions_before first (mentions_before second rest)
+mentions_before (of_size _ (need item)) rest = item ∷ rest
+mentions_before _ rest = rest
+
+abbrev pub merged : (size low high : ℕ) → ℕ
+merged size low high = let unit = 256 ^ size in low % unit + unit * high
+
+-- A piece takes in the code before it, until it is this long.
+abbrev pub longest_piece : ℕ
+longest_piece = 200
+
+-- `whole` is `first` and then `rest`.
+unfoldable pub ahead_of : (size n : ℕ) (first rest whole : Code) → Parts
+ahead_of size n (of_size more (bytes_in high)) rest whole = elim (compare more longest_piece) [
+  | Ordering.lt ↦ both (piece (size + more) (merged size n high)) rest
+  | _ ↦ both (piece size n) whole
+]
+ahead_of size n _ _ whole = both (piece size n) whole
+
+unfoldable pub before : (size n : ℕ) → Code → Parts
+before size n (of_size more (bytes_in high)) = elim (compare more longest_piece) [
+  | Ordering.lt ↦ bytes_in (merged size n high)
+  | _ ↦ both (piece size n) (piece more high)
+]
+before size n (of_size total (both first rest)) =
+    ahead_of size n first rest (of_size total (both first rest))
+before size n other = both (piece size n) other
+
+unfoldable pub parts_of : Code → Code → Parts
+parts_of (of_size size (bytes_in n)) b = before size n b
+parts_of a b = both a b
+
+infixr 65 ◌++◌
+unfoldable pub ◌++◌ : Code → Code → Code
+a ++ b = of_size (size_of a + size_of b) (parts_of a b)
+
+unfoldable pub nothing : Code
+nothing = piece 0 0
+
+abbrev pub concat : List Code → Code
+concat [] = nothing
+concat (first ∷ rest) = first ++ concat rest
+
+unfoldable pub given : Bool → Code → Code
+given true code = code
+given false _ = invalid
+
+-- ---- Registers
+--
+-- Arguments go in x0 to x5, as in C. x18 belongs to the system, x28 and the rest from x24 are unused,
+-- and x16 and x17 are scratch within one instruction's sequence.
+
+abbrev pub number_of : Register → ℕ
+number_of Rdi = 0
+number_of Rsi = 1
+number_of Rdx = 2
+number_of Rcx = 3
+number_of R8 = 4
+number_of R9 = 5
+number_of R10 = 6
+number_of R11 = 7
+number_of Rax = 8
+number_of Rbx = 19
+number_of R12 = 20
+number_of R13 = 21
+number_of R14 = 22
+number_of R15 = 23
+number_of Rbp = 29
+number_of Rsp = 31
+
+abbrev pub vector_of : Xmm → ℕ
+vector_of Xmm0 = 0
+vector_of Xmm1 = 1
+vector_of Xmm2 = 2
+vector_of Xmm3 = 3
+vector_of Xmm4 = 4
+vector_of Xmm5 = 5
+vector_of Xmm6 = 6
+vector_of Xmm7 = 7
+
+abbrev pub scratch : ℕ
+scratch = 16
+
+abbrev pub address_scratch : ℕ
+address_scratch = 17
+
+-- ---- Instruction words
+
+abbrev pub word : ℕ → Code
+word = piece 4
+
+-- An opcode with registers in the fields for the destination, and the first and second operand.
+abbrev pub three : (opcode d n m : ℕ) → Code
+three opcode d n m = word (opcode + (d + (0x20 * n + 0x10000 * m)))
+
+abbrev pub two : (opcode d n : ℕ) → Code
+two opcode d n = word (opcode + (d + 0x20 * n))
+
+unfoldable pub keeps : (shift n : ℕ) → (rest : Code) → (d : ℕ) → Code
+keeps shift n rest d = elim (n % 0x10000) [
+  | zero ↦ rest
+  | suc less ↦ word (0xF2800000 + (d + (0x20 * suc less + 0x200000 * shift))) ++ rest
+]
+
+-- `movz` for the low part, and `movk` for the others that aren't zero.
+unfoldable pub set_number : (d n : ℕ) → Code
+set_number d n =
+    word (0xD2800000 + (d + 0x20 * (n % 0x10000)))
+    ++ keeps 1 (n / 2 ^ 16) (keeps 2 (n / 2 ^ 32) (keeps 3 (n / 2 ^ 48) nothing d) d) d
+
+-- Adding zero, since `mov` can't name `sp`.
+abbrev pub copy_register : (d n : ℕ) → Code
+copy_register d n = elim (eqb d 31) [
+  | true ↦ two 0x91000000 d n
+  | false ↦ elim (eqb n 31) [ true ↦ two 0x91000000 d n | false ↦ three 0xAA0003E0 d 0 n ]
+]
+
+-- `opcode` adds or subtracts an immediate, and `wide` a register. Neither changes the flags.
+unfoldable pub offset_by : (opcode wide d n offset : ℕ) → Code
+offset_by opcode wide d n offset = elim (compare offset 0x1000) [
+  | Ordering.lt ↦ two (opcode + 0x400 * offset) d n
+  | _ ↦ set_number address_scratch offset ++ three wide d n address_scratch
+]
+
+unfoldable pub add_offset : (d n : ℕ) → (offset : ℤ) → Code
+add_offset d n (pos zero) = copy_register d n
+add_offset d n (pos (suc less)) = offset_by 0x91000000 0x8B206000 d n (suc less)
+add_offset d n (negsuc less) = offset_by 0xD1000000 0xCB206000 d n (suc less)
+
+-- ---- Memory
+
+-- A load or a store, with a scaled offset or a small signed one.
+pub record Access : Type 0 where
+  pub unit : ℕ
+  pub scaled : ℕ
+  pub signed : ℕ
+
+abbrev pub load_form : Width → Access
+load_form Bits8 = record { unit = 1; scaled = 0x39400000; signed = 0x38400000 }
+load_form Bits16 = record { unit = 2; scaled = 0x79400000; signed = 0x78400000 }
+load_form Bits32 = record { unit = 4; scaled = 0xB9400000; signed = 0xB8400000 }
+load_form Bits64 = record { unit = 8; scaled = 0xF9400000; signed = 0xF8400000 }
+
+abbrev pub store_form : Width → Access
+store_form Bits8 = record { unit = 1; scaled = 0x39000000; signed = 0x38000000 }
+store_form Bits16 = record { unit = 2; scaled = 0x79000000; signed = 0x78000000 }
+store_form Bits32 = record { unit = 4; scaled = 0xB9000000; signed = 0xB8000000 }
+store_form Bits64 = record { unit = 8; scaled = 0xF9000000; signed = 0xF8000000 }
+
+unfoldable pub by_scratch : Access → (r : ℕ) → Address → Code
+by_scratch it r address =
+    add_offset address_scratch (number_of address.base) address.offset ++ two it.scaled r address_scratch
+
+unfoldable pub access : Access → (r : ℕ) → Address → Code
+access it r address = elim address.offset [
+  | pos n ↦ elim (eqb (n % it.unit) 0 && ltb (n / it.unit) 0x1000) [
+    | true ↦ two (it.scaled + 0x400 * (n / it.unit)) r (number_of address.base)
+    | false ↦ by_scratch it r address
+  ]
+  | negsuc n ↦ elim (ltb n 256) [
+    | true ↦ two (it.signed + 0x1000 * (0x1FF - n)) r (number_of address.base)
+    | false ↦ by_scratch it r address
+  ]
+]
+
+-- ---- Conditions
+
+-- After a comparison of integers. The carry is the inverse of x86-64's, so one only follows a
+-- subtraction here, as it does in the backend.
+abbrev pub condition_number : Condition → ℕ
+condition_number Equal = 0
+condition_number NotEqual = 1
+condition_number AboveOrEqual = 2
+condition_number Below = 3
+condition_number Parity = 6
+condition_number NoParity = 7
+condition_number Above = 8
+condition_number BelowOrEqual = 9
+condition_number GreaterOrEqual = 10
+condition_number Less = 11
+condition_number Greater = 12
+condition_number LessOrEqual = 13
+
+abbrev pub opposite : (condition : ℕ) → ℕ
+opposite n = elim (eqb (n % 2) 0) [ true ↦ n + 1 | false ↦ n - 1 ]
+
+-- ---- The instructions
+
+abbrev pub alu_opcode : AluOp → ℕ
+alu_opcode Add = 0xAB000000
+alu_opcode Or = 0xAA000000
+alu_opcode Adc = 0xBA000000
+alu_opcode Sbb = 0xFA000000
+alu_opcode And = 0x8A000000
+alu_opcode Sub = 0xEB000000
+alu_opcode Xor = 0xCA000000
+alu_opcode Cmp = 0xEB000000
+
+abbrev pub result_of : AluOp → (r : ℕ) → ℕ
+result_of Cmp _ = 31
+result_of _ r = r
+
+-- The opcode that takes 12 bits, for those that have one.
+abbrev pub short_opcode : AluOp → ℕ
+short_opcode Add = 0xB1000000
+short_opcode Sub = 0xF1000000
+short_opcode Cmp = 0xF1000000
+short_opcode _ = 0
+
+abbrev pub alu_register : AluOp → (r other : ℕ) → Code
+alu_register op r other = three (alu_opcode op) (result_of op r) r other
+
+unfoldable pub alu_number : AluOp → (r n : ℕ) → Code
+alu_number op r n = elim (ltb 0 (short_opcode op) && ltb n 0x1000) [
+  | true ↦ two (short_opcode op + 0x400 * n) (result_of op r) r
+  | false ↦ set_number scratch n ++ alu_register op r scratch
+]
+
+-- As 64 bits in two's complement.
+abbrev pub bits_of : ℤ → ℕ
+bits_of (pos n) = n
+bits_of (negsuc n) = 2 ^ 64 - 1 - n
+
+abbrev pub shift_opcode : ShiftOp → ℕ
+shift_opcode Shl = 0x9AC02000
+shift_opcode Shr = 0x9AC02400
+shift_opcode Sar = 0x9AC02800
+
+abbrev pub shifted : ShiftOp → (r count : ℕ) → Code
+shifted Shl r count = two (0xD3400000 + (0x10000 * ((64 - count) % 64) + 0x400 * (63 - count))) r r
+shifted Shr r count = two (0xD340FC00 + 0x10000 * count) r r
+shifted Sar r count = two (0x9340FC00 + 0x10000 * count) r r
+
+abbrev pub locked_opcode : LockedOp → Width → ℕ
+locked_opcode LockedOp.Swap Bits8 = 0x38E08000
+locked_opcode LockedOp.Swap Bits16 = 0x78E08000
+locked_opcode LockedOp.Swap Bits32 = 0xB8E08000
+locked_opcode LockedOp.Swap Bits64 = 0xF8E08000
+locked_opcode LockedOp.Add Bits8 = 0x38E00000
+locked_opcode LockedOp.Add Bits16 = 0x78E00000
+locked_opcode LockedOp.Add Bits32 = 0xB8E00000
+locked_opcode LockedOp.Add Bits64 = 0xF8E00000
+locked_opcode LockedOp.CompareSwap Bits8 = 0x08E0FC00
+locked_opcode LockedOp.CompareSwap Bits16 = 0x48E0FC00
+locked_opcode LockedOp.CompareSwap Bits32 = 0x88E0FC00
+locked_opcode LockedOp.CompareSwap Bits64 = 0xC8E0FC00
+
+-- All of these acquire and release. The address is in a register, with no offset.
+unfoldable pub locked : LockedOp → Width → Address → (r : ℕ) → Code
+locked LockedOp.CompareSwap w address r =
+    three (locked_opcode LockedOp.CompareSwap w) r (number_of address.base) (number_of Rax)
+locked op w address r = three (locked_opcode op w) r (number_of address.base) r
+
+abbrev pub acquiring_opcode : Width → ℕ
+acquiring_opcode Bits8 = 0x08DFFC00
+acquiring_opcode Bits16 = 0x48DFFC00
+acquiring_opcode Bits32 = 0x88DFFC00
+acquiring_opcode Bits64 = 0xC8DFFC00
+
+abbrev pub load_acquire : Width → (to base : Register) → Code
+load_acquire w to base = two (acquiring_opcode w) (number_of to) (number_of base)
+
+abbrev pub full_fence : Code
+full_fence = word 0xD5033BBF
+
+-- What double precision adds to a float's opcode.
+abbrev pub if_double : Precision → ℕ
+if_double Single = 0
+if_double Double = 0x400000
+
+unfoldable pub float : FloatOp → Precision → (d m : ℕ) → Code
+float FloatOp.Add p d m = three (0x1E202800 + if_double p) d d m
+float FloatOp.Sub p d m = three (0x1E203800 + if_double p) d d m
+float FloatOp.Mul p d m = three (0x1E200800 + if_double p) d d m
+float FloatOp.Div p d m = three (0x1E201800 + if_double p) d d m
+float _ _ _ _ = invalid
+
+-- What an arm64 instruction does that the x86-64 backend leaves out.
+pub data FloatUnary : Type 0 where
+  Negate Absolute SquareRoot : FloatUnary
+
+abbrev pub float_unary_opcode : FloatUnary → ℕ
+float_unary_opcode Negate = 0x1E214000
+float_unary_opcode Absolute = 0x1E20C000
+float_unary_opcode SquareRoot = 0x1E21C000
+
+abbrev pub float_unary : FloatUnary → Precision → (d n : ℕ) → Code
+float_unary op p d n = two (float_unary_opcode op + if_double p) d n
+
+-- d = n * m + a, rounded once.
+abbrev pub fused : Precision → (d n m a : ℕ) → Code
+fused p d n m a = three (0x1F000000 + (if_double p + 0x400 * a)) d n m
+
+abbrev pub if_unsigned : (signed : Bool) → ℕ
+if_unsigned true = 0
+if_unsigned false = 0x10000
+
+-- Rounds toward zero and saturates, and a NaN gives 0. With 32 bits it clears the upper half.
+abbrev pub float_to_integer : Precision → (long signed : Bool) → Register → Xmm → Code
+float_to_integer p true signed r x =
+    two (0x9E380000 + (if_double p + if_unsigned signed)) (number_of r) (vector_of x)
+float_to_integer p false signed r x =
+    two (0x1E380000 + (if_double p + if_unsigned signed)) (number_of r) (vector_of x)
+
+-- From all 64 bits.
+abbrev pub integer_to_float : Precision → (signed : Bool) → Xmm → Register → Code
+integer_to_float p signed x r =
+    two (0x9E220000 + (if_double p + if_unsigned signed)) (vector_of x) (number_of r)
+
+unfoldable pub emit : Instruction → Code
+emit (Mov r (Reg other)) = copy_register (number_of r) (number_of other)
+emit (Mov r (Mem address)) = access (load_form Bits64) (number_of r) address
+emit (Mov r (Imm n)) = set_number (number_of r) (bits_of n)
+emit (MovAbs r n) = set_number (number_of r) n
+emit (Lea r address) = add_offset (number_of r) (number_of address.base) address.offset
+emit (Load r w address) = access (load_form w) (number_of r) address
+emit (Store w address r) = access (store_form w) (number_of r) address
+emit (ZeroExtend r Bits8) = two 0x53001C00 (number_of r) (number_of r)
+emit (ZeroExtend r Bits16) = two 0x53003C00 (number_of r) (number_of r)
+emit (ZeroExtend r Bits32) = three 0x2A0003E0 (number_of r) 0 (number_of r)
+emit (ZeroExtend _ Bits64) = nothing
+emit (SignExtend r Bits8) = two 0x93401C00 (number_of r) (number_of r)
+emit (SignExtend r Bits16) = two 0x93403C00 (number_of r) (number_of r)
+emit (SignExtend r Bits32) = two 0x93407C00 (number_of r) (number_of r)
+emit (SignExtend _ Bits64) = nothing
+emit (Alu op r (Reg other)) = alu_register op (number_of r) (number_of other)
+emit (Alu op r (Mem address)) =
+    access (load_form Bits64) scratch address ++ alu_register op (number_of r) scratch
+emit (Alu op r (Imm n)) = alu_number op (number_of r) (bits_of n)
+emit (Imul r (Reg other)) = three 0x9B007C00 (number_of r) (number_of r) (number_of other)
+emit (Imul r (Mem address)) =
+    access (load_form Bits64) scratch address ++ three 0x9B007C00 (number_of r) (number_of r) scratch
+emit (Imul r (Imm n)) =
+    set_number scratch (bits_of n) ++ three 0x9B007C00 (number_of r) (number_of r) scratch
+emit (Shift op r) = three (shift_opcode op) (number_of r) (number_of r) (number_of Rcx)
+emit (ShiftImm op r count) = shifted op (number_of r) (count % 64)
+emit (Set condition r) =
+    word (0x9A9F07E0 + (number_of r + 0x1000 * opposite (condition_number condition)))
+emit (Bits Lzcnt r from) = two 0xDAC01000 (number_of r) (number_of from)
+emit (Bits Tzcnt r from) =
+    two 0xDAC00000 (number_of r) (number_of from) ++ two 0xDAC01000 (number_of r) (number_of r)
+emit (Bits Popcnt r from) =
+    two 0x9E670000 16 (number_of from)
+    ++ two 0x0E205800 16 16
+    ++ two 0x0E31B800 16 16
+    ++ two 0x9E660000 (number_of r) 16
+emit (Locked op w address r) = locked op w address (number_of r)
+emit (ToXmm x r) = two 0x9E670000 (vector_of x) (number_of r)
+emit (FromXmm Single r x) = two 0x1E260000 (number_of r) (vector_of x)
+emit (FromXmm Double r x) = two 0x9E660000 (number_of r) (vector_of x)
+emit (Float op p x y) = float op p (vector_of x) (vector_of y)
+emit (Ucomis p x y) = three (0x1E202000 + if_double p) 0 (vector_of x) (vector_of y)
+emit (FloatToFloat Double x y) = two 0x1E22C000 (vector_of x) (vector_of y)
+emit (FloatToFloat Single x y) = two 0x1E624000 (vector_of x) (vector_of y)
+emit (CallIndirect r) = two 0xD63F0000 0 (number_of r)
+emit (JumpIndirect r) = two 0xD61F0000 0 (number_of r)
+emit Ret = word 0xD65F03C0
+emit Ud2 = word 0xD4200020
+emit _ = invalid
+
+abbrev pub assemble : List Instruction → Code
+assemble [] = nothing
+assemble (first ∷ rest) = emit first ++ assemble rest
+
+-- Of 64 bits by 64, unsigned. `high` gives the product's upper half.
+abbrev pub multiply_high_of : (d n m : Register) → Code
+multiply_high_of d n m = three 0x9BC07C00 (number_of d) (number_of n) (number_of m)
+
+abbrev pub divide_of : (d n m : Register) → Code
+divide_of d n m = three 0x9AC00800 (number_of d) (number_of n) (number_of m)
+
+-- `a - n * m`
+abbrev pub multiply_subtract : (d n m a : Register) → Code
+multiply_subtract d n m a =
+    three (0x9B008000 + 0x400 * number_of a) (number_of d) (number_of n) (number_of m)
+
+abbrev pub above : Register → (offset : ℕ) → Address
+above base offset = record { base = base; offset = pos offset }
+
+abbrev pub below : Register → (offset : ℕ) → Address
+below base offset = record { base = base; offset = negative offset }
+
+-- ---- Items
+--
+-- The object file's relocations go by what follows a mention: `adrp` and `add` for an address, or a
+-- branch. Their fields stay empty.
+
+unfoldable pub address_in : (r : ℕ) → Item → Code
+address_in r item = mention item ++ (word (0x90000000 + r) ++ two 0x91000000 r r)
+
+unfoldable pub branch_to : Item → Code
+branch_to item = mention item ++ word 0x14000000
+
+-- ---- Jumps, which count from their own end
+
+abbrev pub jump_size : ℕ
+jump_size = 4
+
+abbrev pub jump_if_size : ℕ
+jump_if_size = 4
+
+unfoldable pub jump : (distance : ℕ) → Code
+jump distance =
+    given (eqb (distance % 4) 0 && ltb distance 0x7FFFFF0) (word (0x14000001 + distance / 4))
+
+unfoldable pub jump_if : Condition → (distance : ℕ) → Code
+jump_if condition distance =
+    given (eqb (distance % 4) 0 && ltb distance 0xFFFF0)
+      (word (0x54000020 + (condition_number condition + 0x20 * (distance / 4))))
+
+unfoldable pub jump_back : (distance : ℕ) → Code
+jump_back distance =
+    given (eqb (distance % 4) 0 && (ltb 0 distance && ltb distance 0x7FFFFF0))
+      (word (0x14000000 + (0x4000001 - distance / 4) % 0x4000000))
