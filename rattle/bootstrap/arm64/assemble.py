@@ -17,13 +17,18 @@ import os
 import pathlib
 import re
 import subprocess
+import threading
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).resolve().parent
 ANTT = os.environ.get("ANTT", "antt")
 JOBS = int(os.environ.get("JOBS", "8"))
-BATCH = 24
+# Items in each run of antt. A run spends most of its time loading the program, so larger batches are cheaper,
+# but a run of 240 items holds about 1.8 GB: RATTLE_ARM64_BATCH sets it.
+BATCH = int(os.environ.get("RATTLE_ARM64_BATCH", "24"))
+if BATCH < 1:
+    sys.exit("RATTLE_ARM64_BATCH must be at least 1")
 
 # What a function called from C may use of its caller's stack, in units of 4096 bytes: RATTLE_STACK_PAGES, from 1
 # to 4095, for programs whose threads have larger stacks and enter Rattle again from C while Rattle is running.
@@ -46,12 +51,26 @@ def evaluate(name, items):
         [ANTT, "nf", "--whole", "--step-limit", "400000000000", f"src/{name}.antt", "value"],
         capture_output=True, text=True)
     if ran.returncode:
-        sys.exit(f"error: {name}: {ran.stdout[-4000:]}{ran.stderr[-4000:]}")
+        said = ran.stdout[-4000:] + ran.stderr[-4000:]
+        # The lines of many large items may be too long a list for antt's printer: each half goes on its own.
+        if "too deep to print" in said and len(items) > 1:
+            half = len(items) // 2
+            declare([f"{name}a", f"{name}b"])
+            return evaluate(f"{name}a", items[:half]) + evaluate(f"{name}b", items[half:])
+        sys.exit(f"error: {name}: {said}")
     return re.findall(r'"([^"]*)"', ran.stdout)
+
+
+DECLARING = threading.Lock()
 
 
 def declare(names):
     """Makes these modules of the project."""
+    with DECLARING:
+        declare_now(names)
+
+
+def declare_now(names):
     library = pathlib.Path("src/Lib.antt")
     declared = library.read_text().splitlines()
     library.write_text("".join(
