@@ -258,6 +258,13 @@ def main():
         text += [section, f".p2align {align.bit_length() - 1}", f"{symbol(item)}:"]
         text += code_text(body) if kind == "code" else data_text(body)
     text.append(".subsections_via_symbols")
+    # Loads of slots whose value a register still holds become moves; RATTLE_FORWARD=0 turns that off.
+    if os.environ.get("RATTLE_FORWARD", "1") != "0":
+        sys.path.insert(0, str(HERE))
+        sys.dont_write_bytecode = True
+        import forward
+        text, gone = forward.optimize("\n".join(text).split("\n"))
+        print(f"forward.py: {gone} loads forwarded", file=sys.stderr)
     pathlib.Path("arm64.s").write_text("\n".join(text) + "\n")
     subprocess.run(["clang", "-arch", "arm64", "-c", "arm64.s", "-o", output], check=True)
     for item in missing:

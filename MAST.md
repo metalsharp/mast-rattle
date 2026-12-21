@@ -31,6 +31,10 @@ a float, and the result follows `>`. A floating-point number is its bits in Ratt
 - Several crates build into one object, each line of the crates file naming those it uses after its root. The
   assembler finds only the last crate's functions, so a test of a crate is a second root of the same crate.
 - The code is far from fast: each value goes through memory. Rattle's optimizing backend is x86-64 only.
+  `arm64/forward.py` takes the worst of it away: in each straight run of code, a load of a slot of the frame whose
+  value a register still holds becomes a move, in place, so that no branch moves. It forwards about a quarter of the
+  loads of 64 bits, and makes Mast's API calls a quarter faster. It is tested, not proved; its docstring lists what
+  it assumes. `RATTLE_FORWARD=0` turns it off.
 
 ## The model
 
