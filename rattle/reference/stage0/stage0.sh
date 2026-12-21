@@ -178,6 +178,13 @@ done | each translate
     print "skipped", $1, path ":", (split($0, quoted, "\"") > 1 ? quoted[2] : "out of fuel")
   }' | tee skipped >&2
 
+# RATTLE_STOP_ON_SKIP=PREFIX: stop here, before the code is made, when an item whose path starts with PREFIX was
+# skipped: a build that would be wrong ends minutes sooner.
+if [ -n "${RATTLE_STOP_ON_SKIP:-}" ] && awk -v p="$RATTLE_STOP_ON_SKIP" 'index($3, p) == 1 { found = 1 } END { exit !found }' skipped; then
+  echo "error: items of $RATTLE_STOP_ON_SKIP were skipped; stopping before the code is made" >&2
+  exit 1
+fi
+
 # search LOW HIGH: a binary search for the batch that has the item `id`.
 search() {
   local middle=$((($1 + $2) / 2))
