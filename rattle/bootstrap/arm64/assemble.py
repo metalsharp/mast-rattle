@@ -25,8 +25,11 @@ ANTT = os.environ.get("ANTT", "antt")
 JOBS = int(os.environ.get("JOBS", "8"))
 BATCH = 24
 
-# What a function called from C may use of its caller's stack, in units of 4096 bytes.
-STACK_PAGES = 32
+# What a function called from C may use of its caller's stack, in units of 4096 bytes: RATTLE_STACK_PAGES, from 1
+# to 4095, for programs whose threads have larger stacks and enter Rattle again from C while Rattle is running.
+STACK_PAGES = int(os.environ.get("RATTLE_STACK_PAGES", "32"))
+if not 1 <= STACK_PAGES <= 4095:
+    sys.exit("RATTLE_STACK_PAGES must be from 1 to 4095")
 
 TRAPS = {"routine_item R.Overflow": 0xB0F, "routine_item R.Panic": 0xDEA}
 
