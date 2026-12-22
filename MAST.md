@@ -30,8 +30,12 @@ a float, and the result follows `>`. A floating-point number is its bits in Ratt
   isn't compiled, and fails if an exported one is among them. A call to another stops the process.
 - Several crates build into one object, each line of the crates file naming those it uses after its root. The
   assembler finds only the last crate's functions, so a test of a crate is a second root of the same crate.
-- The code is far from fast: each value goes through memory. Rattle's optimizing backend is x86-64 only.
-  `arm64/forward.py` takes the worst of it away: in each straight run of code, a load of a slot of the frame whose
+- The backend's own code is far from fast: each value goes through memory, and the smallest function is a call. Rattle's
+  optimizing backend is x86-64 only. So `arm64/optimize.py` reads the words that the backend made, writes what they do
+  as LLVM IR, and clang optimizes that. For this the backend also prints what lies together in each frame. Mast's
+  translator became 25 times as fast, and its code a fourteenth of the size. It is tested, not proved: its docstring
+  lists what it relies on, and code that it doesn't know stops the build. `RATTLE_OPTIMIZE=0` turns it off.
+- Without it, `arm64/forward.py` takes the worst of it away: in each straight run of code, a load of a slot of the frame whose
   value a register still holds becomes a move, in place, so that no branch moves. It forwards about a quarter of the
   loads of 64 bits, and makes Mast's API calls a quarter faster. It is tested, not proved; its docstring lists what
   it assumes. `RATTLE_FORWARD=0` turns it off.

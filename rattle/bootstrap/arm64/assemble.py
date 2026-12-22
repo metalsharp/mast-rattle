@@ -128,6 +128,8 @@ def code_text(body):
     lines = iter(body)
     for line in lines:
         kind, rest = line.split(" ", 1)
+        if kind in "af":
+            continue
         if kind == "w":
             yield f".long {int(rest):#010x}"
             continue
@@ -252,6 +254,29 @@ def main():
     foreign = {target: (name, signature) for name, target, signature in imports}
     items = collect(entries.values(), set(foreign))
 
+    missing = [item for item, (kind, _, _) in items.items() if kind == "missing"]
+    for item in missing:
+        if not item.startswith("function_item "):
+            sys.exit(f"error: there is no value for {item}")
+    # RATTLE_OPTIMIZE=0 makes the backend's own instructions the object's, and otherwise clang optimizes them.
+    if os.environ.get("RATTLE_OPTIMIZE", "1") != "0":
+        sys.path.insert(0, str(HERE))
+        sys.dont_write_bytecode = True
+        import optimize
+        pathlib.Path("arm64.ll").write_text(optimize.optimized(items, exports, imports, STACK_PAGES))
+        subprocess.run(["clang", "-arch", "arm64", "-mmacosx-version-min=27.0", "-O2", "-Wno-override-module",
+                        "-c", "arm64.ll", "-o", output], check=True)
+    else:
+        as_it_is(items, exports, entries, foreign, output)
+    for item in missing:
+        print(f"not compiled: {item}", file=sys.stderr)
+    lost = [name for name, target in entries.items() if target in missing]
+    if lost:
+        sys.exit(f"error: not compiled: {' '.join(lost)}")
+    print(f"arm64: {len(items)} items in {output}", file=sys.stderr)
+
+
+def as_it_is(items, exports, entries, foreign, output):
     text = [".build_version macos, 27, 0", ".text"]
     for name, target, signature in exports:
         text += entry(name, symbol(target), signature)
@@ -261,12 +286,8 @@ def main():
             text += leaving(symbol(target), name, signature)
     for name, code in TRAPS.items():
         text += [".p2align 2", f"{symbol(name)}:", f"brk #{code:#x}"]
-    missing = []
     for item, (kind, align, body) in items.items():
         if kind == "missing":
-            missing.append(item)
-            if not item.startswith("function_item "):
-                sys.exit(f"error: there is no value for {item}")
             text += [".text", ".p2align 2", f"{symbol(item)}:", f"b {symbol('routine_item R.Overflow')}"]
             continue
         if kind == "code":
@@ -289,12 +310,6 @@ def main():
         print(f"forward.py: {gone} loads forwarded", file=sys.stderr)
     pathlib.Path("arm64.s").write_text("\n".join(text) + "\n")
     subprocess.run(["clang", "-arch", "arm64", "-c", "arm64.s", "-o", output], check=True)
-    for item in missing:
-        print(f"not compiled: {item}", file=sys.stderr)
-    lost = [name for name, target in entries.items() if target in missing]
-    if lost:
-        sys.exit(f"error: not compiled: {' '.join(lost)}")
-    print(f"arm64: {len(items)} items in {output}", file=sys.stderr)
 
 
 main()

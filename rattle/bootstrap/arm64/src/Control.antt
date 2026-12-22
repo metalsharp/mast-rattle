@@ -115,6 +115,35 @@ mod _ (context : Context) where
     arms_need (arm _ body rest) top = most (body_needs body top) (arms_need rest top)
     arms_need (otherwise body) top = body_needs body top
 
+  -- What is in the frame, as pairs of a depth and a size, for a pass over the code that wants to know which bytes
+  -- belong together. An address of one never leads to another, but two may share bytes, one after the other.
+  unfoldable pub homes_laid : List Home → (rest : List (ℕ × ℕ)) → List (ℕ × ℕ)
+  homes_laid [] rest = rest
+  homes_laid (home ∷ more) rest = (home.depth, padded home.size) ∷ homes_laid more rest
+
+  unfoldable mutual
+    pub laid : Statement → (top : ℕ) (rest : List (ℕ × ℕ)) → List (ℕ × ℕ)
+    laid (call _ _ arguments) top rest =
+        let bytes = constants_size arguments in (top + bytes, bytes) ∷ rest
+    laid (with_storage _ ty body) top rest =
+        let align = or_zero (concrete context ty >>= alignment context.declarations) in
+        let depth = (storage_at top (or_zero (size_for ty)) align).0 in
+        (depth, depth - top) ∷ body_laid body depth rest
+    laid (Statement.cond _ on_true on_false) top rest =
+        body_laid on_true top (body_laid on_false top rest)
+    laid (switch _ arms) top rest = arms_laid arms top rest
+    laid (block body) top rest = body_laid body top rest
+    laid (loop body) top rest = body_laid body top rest
+    laid _ _ rest = rest
+
+    pub body_laid : Body → (top : ℕ) (rest : List (ℕ × ℕ)) → List (ℕ × ℕ)
+    body_laid skip _ rest = rest
+    body_laid (first ⨾ later) top rest = laid first top (body_laid later top rest)
+
+    pub arms_laid : Arms → (top : ℕ) (rest : List (ℕ × ℕ)) → List (ℕ × ℕ)
+    arms_laid (arm _ body more) top rest = body_laid body top (arms_laid more top rest)
+    arms_laid (otherwise body) top rest = body_laid body top rest
+
   unfoldable pub plan_with : List Home → (end limit size : ℕ) → Option Plan
   plan_with homes end limit bytes =
       let groups = in_groups (length homes / 32 + 1) homes in
@@ -297,6 +326,14 @@ mod _ (declarations : Declarations) (places : Places) where
     some (
         prologue places plan (length f.parameters)
         ++ run_body places context plan result f.body plan.homes_end [] 0)
+
+  -- How many parameters the function has, and what is in its frame.
+  unfoldable pub layout : Option Function → Callee → Option (ℕ × List (ℕ × ℕ))
+  layout found callee = do
+    f ← found
+    context ← context_of declarations f callee.generic_args
+    homes ← homes_from context first_home (local_types f)
+    some (length f.parameters, homes_laid context homes.0 (body_laid context f.body homes.1 []))
 
   -- The function's own code, which is invalid if something in it can't be compiled.
   unfoldable pub compiled : Option Function → Callee → Code

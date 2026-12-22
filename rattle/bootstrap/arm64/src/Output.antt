@@ -5,6 +5,8 @@
 -- An item as lines of text, which `assemble.py` turns into an assembler's input. The kinds of line are:
 --
 --   item WRITABLE ALIGN ITEM   starts an item. WRITABLE is `code`, `constant`, `data` or `missing`.
+--   a COUNT                    a function's parameters
+--   f DEPTH SIZE               bytes of its frame that belong together, from DEPTH below x29 up
 --   w WORD                     an instruction
 --   r ITEM                     the next instruction, or two for an address, refers to this item
 --   b BYTE...                  bytes of data
@@ -24,7 +26,7 @@ from RattleLanguage.Types use
     scalar, simd_of, to_args, witness_of
 from RattleLanguage.Value use Callee
 from RattleArm64.Code use Code, both, bytes_in, is_valid, need, of_size
-from RattleArm64.Control use compiled
+from RattleArm64.Control use compiled, layout
 from RattleMini.Chunks use Chunk, Datum, literal, pointer, zeros
 from RattleMini.Data use descriptor_datum, static_datum, table_datum
 from RattleMini.Item use
@@ -159,16 +161,29 @@ of_datum item (some it) =
     head kind it.align item ∷ chunk_lines it.chunks
 
 -- What can't be compiled traps if it is called, and `assemble.py` lists it.
-of_code : Item → Code → List String
-of_code item code = elim (is_valid code) [
-  | true ↦ head "code" 4 item ∷ code_before code []
+of_code : Item → (laid : List String) → Code → List String
+of_code item laid code = elim (is_valid code) [
+  | true ↦ head "code" 4 item ∷ append laid (code_before code [])
   | false ↦ [ head "missing" 4 item ]
 ]
+
+frame_lines : List (ℕ × ℕ) → List String
+frame_lines [] = []
+frame_lines (first ∷ rest) = elim first.1 [
+  | zero ↦ frame_lines rest
+  | suc _ ↦ ("f " ++ (decimal first.0 ++ (" " ++ decimal first.1))) ∷ frame_lines rest
+]
+
+layout_lines : Option (ℕ × List (ℕ × ℕ)) → List String
+layout_lines none = []
+layout_lines (some it) = ("a " ++ decimal it.0) ∷ frame_lines it.1
 
 mod _ (source : Source) where
   item_lines : Item → List String
   item_lines (function_item it) =
-      of_code (function_item it) (compiled source.declarations anywhere (source.functions it.id) it)
+      of_code (function_item it)
+        (layout_lines (layout source.declarations anywhere (source.functions it.id) it))
+        (compiled source.declarations anywhere (source.functions it.id) it)
   item_lines (descriptor_item it) = of_datum (descriptor_item it) (some (descriptor_datum it))
   item_lines (table_item it) = of_datum (table_item it) (table_datum source.declarations it)
   item_lines (static_item id) =
