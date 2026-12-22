@@ -168,7 +168,7 @@ done < "$manifest"
 for ((i = 1; i < ${#cuts[@]}; i++)); do
   name=${starts[${cuts[i - 1]}]:-$name}
   echo "${cuts[i - 1]} ${cuts[i]} $name"
-done | each translate
+done | JOBS=${MIR_JOBS:-$JOBS} each translate
 
 # Each line has a skipped item's id, its path and the reason.
 { grep -ho 'skipped = [^[][^;]*' src/Mir*.antt || [ $? = 1 ]; } | sed -E 's/\(([0-9]+),/\n\1/g' | awk '

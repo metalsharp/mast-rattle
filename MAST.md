@@ -35,6 +35,10 @@ a float, and the result follows `>`. A floating-point number is its bits in Ratt
   as LLVM IR, and clang optimizes that. For this the backend also prints what lies together in each frame. Mast's
   translator became 25 times as fast, and its code a fourteenth of the size. It is tested, not proved: its docstring
   lists what it relies on, and code that it doesn't know stops the build. `RATTLE_OPTIMIZE=0` turns it off.
+- The backend's output stays in WORK as `NAME.items`, so that a failure after it doesn't cost its minutes again.
+- A system call of Linux's, which `core` makes to print why it panics, stops the process: macOS doesn't have them.
+- antt's `--process-memory` works on Linux only. Translating a batch of a large crate takes up to 7.5 GB, so stage0.sh
+  takes the number of those at once from `MIR_JOBS`. Eight of them have brought down a Mac of 16 GB.
 - Without it, `arm64/forward.py` takes the worst of it away: in each straight run of code, a load of a slot of the frame whose
   value a register still holds becomes a move, in place, so that no branch moves. It forwards about a quarter of the
   loads of 64 bits, and makes Mast's API calls a quarter faster. It is tested, not proved; its docstring lists what

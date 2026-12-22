@@ -13,8 +13,10 @@ register, `d` for a double and `s` for a float. Rattle has a float's bits in eit
 all are general. An argument that C passes on the stack must have 8 bytes.
 """
 
+import hashlib
 import os
 import pathlib
+import pickle
 import re
 import subprocess
 import threading
@@ -118,6 +120,34 @@ def collect(roots, foreign):
                         seen.add(other)
                         waiting.append(other)
     return items
+
+
+def kept(roots, foreign, place):
+    """`collect`, whose result stays in `place` for a later run on the very same program."""
+    roots = list(roots)
+    key = hashlib.sha256(repr((roots, sorted(foreign))).encode())
+    for path in sorted(HERE.glob("src/*.antt")):
+        key.update(path.read_bytes())
+    for path in sorted([*pathlib.Path("src").glob("Mir*.antt"), pathlib.Path("Functions"), pathlib.Path("statics")]):
+        key.update(f"{path} {path.stat().st_size} {path.stat().st_mtime_ns}\n".encode())
+    key = key.hexdigest()
+    if place.exists():
+        with place.open("rb") as file:
+            if pickle.load(file) == key:
+                print("arm64: the items of the last run", file=sys.stderr)
+                return pickle.load(file)
+    items = collect(roots, foreign)
+    new = place.with_suffix(".new")
+    with new.open("wb") as file:
+        pickle.dump(key, file)
+        pickle.dump(items, file)
+    new.replace(place)
+    return items
+
+
+def callers_of_linux(items):
+    return [item for item, (_, _, body) in items.items()
+            if any(other.startswith("routine_item (R.SystemCall ") for other in needs(body))]
 
 
 def symbol(item):
@@ -252,7 +282,9 @@ def main():
     exports, imports = list(listed(sys.argv[1], known)), list(listed(sys.argv[2], known))
     entries = {name: target for name, target, _ in exports}
     foreign = {target: (name, signature) for name, target, signature in imports}
-    items = collect(entries.values(), set(foreign))
+    items = kept(entries.values(), set(foreign), pathlib.Path(f"{pathlib.Path(output).stem}.items"))
+    for item in callers_of_linux(items):
+        print(f"arm64: a system call of Linux's stops the process: {item}", file=sys.stderr)
 
     missing = [item for item, (kind, _, _) in items.items() if kind == "missing"]
     for item in missing:
@@ -286,6 +318,9 @@ def as_it_is(items, exports, entries, foreign, output):
             text += leaving(symbol(target), name, signature)
     for name, code in TRAPS.items():
         text += [".p2align 2", f"{symbol(name)}:", f"brk #{code:#x}"]
+    for name in sorted({other for _, _, body in items.values() for other in needs(body)
+                        if other.startswith("routine_item (R.SystemCall ")}):
+        text += [".p2align 2", f"{symbol(name)}:", "brk #0x5c"]
     for item, (kind, align, body) in items.items():
         if kind == "missing":
             text += [".text", ".p2align 2", f"{symbol(item)}:", f"b {symbol('routine_item R.Overflow')}"]

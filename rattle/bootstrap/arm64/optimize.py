@@ -14,6 +14,7 @@ What it relies on:
   after the other, are one. An address outside every object stops the build.
 - A call names its target and puts its arguments in x0 to x5 and at `sp`, the place for its result in x7, and its
   result comes back in x8. x23 has the lowest address that the stack may reach. Nothing else outlives a call.
+- A system call of Linux's, as Rattle's `core` makes to print why it panics, stops the process.
 - An instruction that this pass doesn't know stops the build, and so does a use of flags that it can't follow.
 - Loads and stores of memory may be merged and moved as LLVM does with any program's that have no data race. The
   atomic operations and calls to C keep their order.
@@ -337,6 +338,13 @@ class Function:
         kind, item = self.get(8)
         stack = []
         if kind == "a":
+            if item.startswith("routine_item (R.SystemCall "):
+                # Of Linux's, which macOS doesn't have, so the process stops here.
+                self.emit("call void @trap_system() noreturn")
+                self.regs = {r: ("u", 0) for r in range(18)}
+                self.vectors = {}
+                self.regs[8] = ("n", 0)
+                return
             known = self.module.functions.get(item)
             if known is None:
                 raise Unknown(f"a call to {item}")
@@ -808,7 +816,7 @@ class Module:
 
     def text(self):
         parts = ['target triple = "arm64-apple-macosx27.0.0"\n']
-        for trap, code in (("trap_overflow", 0xB0F), ("trap_panic", 0xDEA)):
+        for trap, code in (("trap_overflow", 0xB0F), ("trap_panic", 0xDEA), ("trap_system", 0x5C)):
             parts.append(f'define internal void @{trap}() noinline cold noreturn nounwind {{\n  call void asm sideeffect "brk #{code:#x}", ""()\n  unreachable\n}}\n')
         failed = []
         for item, (kind, align, body) in self.items.items():
