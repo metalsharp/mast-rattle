@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 382" width="860" height="382" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img">
+<title>What a build does, and how long it takes</title>
+<rect width="100%" height="100%" fill="#0d1117"/>
+<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1,1 L8,5 L1,9" fill="none" stroke="#8f9bff" stroke-width="1.6"/></marker></defs>
+<circle cx="30" cy="22" r="14" fill="none" stroke="#8f9bff" stroke-width="1.5"/>
+<text x="30" y="27" font-size="14" fill="#8f9bff" font-weight="600" text-anchor="middle">1</text>
+<text x="76" y="28" font-size="18" fill="#e8eaf0" font-weight="600">Once</text>
+<text x="176" y="28" font-size="14" fill="#9ba1af">about 6 minutes</text>
+<rect x="76" y="48" width="376" height="57" fill="none" stroke="#4d5361" stroke-width="1"/>
+<text x="87" y="70" font-size="14" fill="#e8eaf0" font-weight="600">Rust</text>
+<text x="87" y="90" font-size="13" fill="#9ba1af">compiles AnTT, Rattle’s checker</text>
+<rect x="476" y="48" width="376" height="57" fill="none" stroke="#4d5361" stroke-width="1"/>
+<text x="487" y="70" font-size="14" fill="#e8eaf0" font-weight="600">antt</text>
+<text x="487" y="90" font-size="13" fill="#9ba1af">one program, which runs all that follows</text>
+<polyline points="455,76.5 473,76.5" fill="none" stroke="#8f9bff" stroke-width="1.5" marker-end="url(#tip)"/>
+<circle cx="30" cy="147" r="14" fill="none" stroke="#8f9bff" stroke-width="1.5"/>
+<text x="30" y="152" font-size="14" fill="#8f9bff" font-weight="600" text-anchor="middle">2</text>
+<text x="76" y="153" font-size="18" fill="#e8eaf0" font-weight="600">Once for core</text>
+<text x="216.129" y="153" font-size="14" fill="#9ba1af">about 5 minutes</text>
+<rect x="76" y="173" width="376" height="57" fill="none" stroke="#4d5361" stroke-width="1"/>
+<text x="87" y="195" font-size="14" fill="#e8eaf0" font-weight="600">Rattle’s core library</text>
+<text x="87" y="215" font-size="13" fill="#9ba1af">read, named and translated</text>
+<rect x="476" y="173" width="376" height="57" fill="none" stroke="#4d5361" stroke-width="1"/>
+<text x="487" y="195" font-size="14" fill="#e8eaf0" font-weight="600">Kept</text>
+<text x="487" y="215" font-size="13" fill="#9ba1af">every crate after it starts from there</text>
+<polyline points="455,201.5 473,201.5" fill="none" stroke="#8f9bff" stroke-width="1.5" marker-end="url(#tip)"/>
+<circle cx="30" cy="272" r="14" fill="none" stroke="#8f9bff" stroke-width="1.5"/>
+<text x="30" y="277" font-size="14" fill="#8f9bff" font-weight="600" text-anchor="middle">3</text>
+<text x="76" y="278" font-size="18" fill="#e8eaf0" font-weight="600">Each crate</text>
+<text x="190.365" y="278" font-size="14" fill="#9ba1af">a minute for a small one, about 50 for Mast’s core</text>
+<rect x="76" y="298" width="242.667" height="76" fill="none" stroke="#4d5361" stroke-width="1"/>
+<text x="87" y="320" font-size="14" fill="#e8eaf0" font-weight="600">Your crate</text>
+<text x="87" y="340" font-size="13" fill="#9ba1af">crates, exports and imports beside</text>
+<text x="87" y="359" font-size="13" fill="#9ba1af">its sources</text>
+<rect x="342.667" y="298" width="242.667" height="76" fill="none" stroke="#4d5361" stroke-width="1"/>
+<text x="353.667" y="320" font-size="14" fill="#e8eaf0" font-weight="600">Batches</text>
+<text x="353.667" y="340" font-size="13" fill="#9ba1af">as many at once as the memory</text>
+<text x="353.667" y="359" font-size="13" fill="#9ba1af">holds</text>
+<polyline points="321.667,336 339.667,336" fill="none" stroke="#8f9bff" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="609.333" y="298" width="242.667" height="76" fill="none" stroke="#4d5361" stroke-width="1"/>
+<text x="620.333" y="320" font-size="14" fill="#e8eaf0" font-weight="600">An object file</text>
+<text x="620.333" y="340" font-size="13" fill="#9ba1af">in build/</text>
+<polyline points="588.333,336 606.333,336" fill="none" stroke="#8f9bff" stroke-width="1.5" marker-end="url(#tip)"/>
+<polyline points="30,36 30,133" fill="none" stroke="#8f9bff" stroke-width="1.5"/>
+<polyline points="30,161 30,258" fill="none" stroke="#8f9bff" stroke-width="1.5"/>
+</svg>

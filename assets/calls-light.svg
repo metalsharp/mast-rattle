@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 196" width="860" height="196" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img">
+<title>Calls between C and Rattle</title>
+<style>@media (prefers-color-scheme:dark){[fill="#16181d"]{fill:#e8eaf0}[stroke="#16181d"]{stroke:#e8eaf0}[fill="#5b606c"]{fill:#9ba1af}[stroke="#5b606c"]{stroke:#9ba1af}[fill="#a9aeba"]{fill:#4d5361}[stroke="#a9aeba"]{stroke:#4d5361}[fill="#1a1fb8"]{fill:#8f9bff}[stroke="#1a1fb8"]{stroke:#8f9bff}[fill="#ffffff"]{fill:#0d1117}[stroke="#ffffff"]{stroke:#0d1117}}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1,1 L8,5 L1,9" fill="none" stroke="#1a1fb8" stroke-width="1.6"/></marker></defs>
+<rect x="8" y="8" width="149.6" height="114" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="19" y="30" font-size="14" fill="#16181d" font-weight="600">C or assembly</text>
+<text x="19" y="50" font-size="13" fill="#5b606c">on any thread, with</text>
+<text x="19" y="69" font-size="13" fill="#5b606c">any stack</text>
+<rect x="181.6" y="8" width="149.6" height="114" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="192.6" y="30" font-size="14" fill="#16181d" font-weight="600">Entry</text>
+<text x="192.6" y="50" font-size="13" fill="#5b606c">made for each line</text>
+<text x="192.6" y="69" font-size="13" fill="#5b606c">of exports. Notes</text>
+<text x="192.6" y="88" font-size="13" fill="#5b606c">how deep the stack</text>
+<text x="192.6" y="107" font-size="13" fill="#5b606c">may go</text>
+<polyline points="160.6,65 178.6,65" fill="none" stroke="#1a1fb8" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="355.2" y="8" width="149.6" height="114" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="366.2" y="30" font-size="14" fill="#16181d" font-weight="600">Rattle</text>
+<text x="366.2" y="50" font-size="13" fill="#5b606c">the function, with its</text>
+<text x="366.2" y="69" font-size="13" fill="#5b606c">arguments</text>
+<polyline points="334.2,65 352.2,65" fill="none" stroke="#1a1fb8" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="528.8" y="8" width="149.6" height="114" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="539.8" y="30" font-size="14" fill="#16181d" font-weight="600">Entry of an import</text>
+<text x="539.8" y="50" font-size="13" fill="#5b606c">for each line of</text>
+<text x="539.8" y="69" font-size="13" fill="#5b606c">imports</text>
+<polyline points="507.8,65 525.8,65" fill="none" stroke="#1a1fb8" stroke-width="1.5" marker-end="url(#tip)"/>
+<rect x="702.4" y="8" width="149.6" height="114" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="713.4" y="30" font-size="14" fill="#16181d" font-weight="600">C again</text>
+<text x="713.4" y="50" font-size="13" fill="#5b606c">what Rattle needs of</text>
+<text x="713.4" y="69" font-size="13" fill="#5b606c">the Mac</text>
+<polyline points="681.4,65 699.4,65" fill="none" stroke="#1a1fb8" stroke-width="1.5" marker-end="url(#tip)"/>
+<text x="8" y="155" font-size="13" fill="#16181d" font-weight="600">Too deep</text>
+<text x="108" y="155" font-size="13" fill="#5b606c">The process stops with brk #0xB0F before the stack overflows.</text>
+<text x="8" y="178" font-size="13" fill="#16181d" font-weight="600">A panic</text>
+<text x="108" y="178" font-size="13" fill="#5b606c">It stops with brk #0xDEA.</text>
+</svg>

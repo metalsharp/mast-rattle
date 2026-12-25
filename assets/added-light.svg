@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 190" width="860" height="190" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img">
+<title>What Mast adds to Rattle</title>
+<style>@media (prefers-color-scheme:dark){[fill="#16181d"]{fill:#e8eaf0}[stroke="#16181d"]{stroke:#e8eaf0}[fill="#5b606c"]{fill:#9ba1af}[stroke="#5b606c"]{stroke:#9ba1af}[fill="#a9aeba"]{fill:#4d5361}[stroke="#a9aeba"]{stroke:#4d5361}[fill="#1a1fb8"]{fill:#8f9bff}[stroke="#1a1fb8"]{stroke:#8f9bff}[fill="#ffffff"]{fill:#0d1117}[stroke="#ffffff"]{stroke:#0d1117}}</style>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M1,1 L8,5 L1,9" fill="none" stroke="#1a1fb8" stroke-width="1.6"/></marker></defs>
+<text x="19" y="27" font-size="13" fill="#16181d" font-weight="600">Part</text>
+<text x="221.56" y="27" font-size="13" fill="#16181d" font-weight="600">Rattle</text>
+<text x="491.64" y="27" font-size="13" fill="#16181d" font-weight="600">With Mast’s additions</text>
+<polyline points="8,37 852,37" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="19" y="56" font-size="13" fill="#16181d">Makes programs for</text>
+<text x="221.56" y="56" font-size="13" fill="#5b606c">Linux on x86-64</text>
+<text x="491.64" y="56" font-size="13" fill="#1a1fb8">macOS on Apple silicon too</text>
+<polyline points="8,66 852,66" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="19" y="85" font-size="13" fill="#16181d">Its result</text>
+<text x="221.56" y="85" font-size="13" fill="#5b606c">a whole program</text>
+<text x="491.64" y="85" font-size="13" fill="#1a1fb8">an object file that C code links and calls</text>
+<polyline points="8,95 852,95" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="19" y="114" font-size="13" fill="#16181d">Optimizing</text>
+<text x="221.56" y="114" font-size="13" fill="#5b606c">its own verified backend</text>
+<text x="491.64" y="114" font-size="13" fill="#1a1fb8">clang, from the arm64 code as LLVM IR</text>
+<polyline points="8,124 852,124" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="19" y="143" font-size="13" fill="#16181d">Processor models</text>
+<text x="221.56" y="143" font-size="13" fill="#5b606c">x86-64</text>
+<text x="491.64" y="143" font-size="13" fill="#1a1fb8">x86-64 and arm64</text>
+<polyline points="8,153 852,153" fill="none" stroke="#a9aeba" stroke-width="1"/>
+<text x="19" y="172" font-size="13" fill="#16181d">Memory between threads</text>
+<text x="221.56" y="172" font-size="13" fill="#5b606c">x86’s order</text>
+<text x="491.64" y="172" font-size="13" fill="#1a1fb8">arm64’s too, and Apple’s x86 mode</text>
+<rect x="8" y="8" width="844" height="174" fill="none" stroke="#a9aeba" stroke-width="1"/>
+</svg>

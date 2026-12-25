@@ -3,6 +3,9 @@ Copyright 2026 Anthropic PBC
 
 This product includes software developed at Anthropic PBC.
 
+Mast's fork: the arm64 backend, the arm64 model and the changes that README.md lists are
+Copyright 2026 MetalSharp, under the same licence.
+
 Third-party notices are in rattle/NOTICE, antt/NOTICE.md, antt/mathlib/NOTICE.md,
 x86-model/x86/NOTICE (Intel XED, Lean 4, Cephes), x86-model/x86-user/NOTICE (Linux) and
 x86-model/x86-run/NOTICE (SplitMix64), and in the files that those name. Code that is ported from
